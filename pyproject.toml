@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "devcheck"
+version = "1.2.0"
+description = "Python standard-library network and log diagnostics CLI with optional permission-gated BYOK AI assistance."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+devcheck = "devcheck.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["devcheck*"]

@@ -1,0 +1,42 @@
+# Environment files (keep template tracked)
+.env
+.env.*
+!.env.example
+
+# Python virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Python caches & artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+.coverage
+htmlcov/
+
+# Local logs
+*.log
+logs/
+
+# Secret and key artifacts
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.secret
+secrets.*
+.secrets
+
+# Workspace / OS artifacts
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store

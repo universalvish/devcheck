@@ -1,0 +1,6 @@
+{
+  "name": "DevCheck Core Checks",
+  "description": "Part 1 core network diagnostics (URL normalization, DNS, TCP, HTTP GET) using Python standard library.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
