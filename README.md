@@ -16,7 +16,9 @@ DevCheck is a Python standard-library network and log diagnostics CLI with optio
 
 ## Install from GitHub
 
-The public install page is available at [universalvish.github.io/devcheck](https://universalvish.github.io/devcheck/). To install the latest version directly from this repository, create a virtual environment and install the source archive. Python 3.10+ is required; Git is not.
+The install page will be available at [universalvish.github.io/devcheck](https://universalvish.github.io/devcheck/) after GitHub Pages is enabled for this repository. Before the first deployment, a repository owner must open **Settings → Pages → Build and deployment**, set **Source** to **GitHub Actions**, and save. The workflow's default token cannot create or change this repository setting.
+
+To install the latest version directly from this repository, create a virtual environment and install the source archive. Python 3.10+ is required; Git is not.
 
 [Download the DevCheck source ZIP](https://github.com/universalvish/devcheck/archive/refs/heads/main.zip). This is Python source code, not a standalone executable; install it with the commands below.
 
