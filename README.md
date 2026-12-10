@@ -14,6 +14,28 @@ DevCheck is a Python standard-library network and log diagnostics CLI with optio
 
 - Python 3.10+ (standard library only; no external Python packages)
 
+## Install from GitHub
+
+The public install page is available at [universalvish.github.io/devcheck](https://universalvish.github.io/devcheck/). To install the latest version directly from this repository, create a virtual environment and install the source archive. Python 3.10+ is required; Git is not.
+
+Windows PowerShell:
+
+```powershell
+py -m venv .venv
+.\.venv\Scripts\python.exe -m pip install https://github.com/universalvish/devcheck/archive/refs/heads/main.zip
+.\.venv\Scripts\devcheck.exe --help
+```
+
+macOS / Linux:
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install https://github.com/universalvish/devcheck/archive/refs/heads/main.zip
+.venv/bin/devcheck --help
+```
+
+Core network and log diagnostics do not require API credentials. AI explanations and chat are optional.
+
 ## Local Setup & Installation
 
 Run directly with Python (no install required):
