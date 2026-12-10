@@ -11,7 +11,17 @@ const installCommands: Record<InstallPlatform, string> = {
 .venv/bin/devcheck --help`,
 };
 
+const extractedInstallCommands: Record<InstallPlatform, string> = {
+  windows: `py -m venv .venv
+.\\.venv\\Scripts\\python.exe -m pip install .
+.\\.venv\\Scripts\\devcheck.exe --help`,
+  unix: `python3 -m venv .venv
+.venv/bin/python -m pip install .
+.venv/bin/devcheck --help`,
+};
+
 const repositoryUrl = 'https://github.com/universalvish/devcheck';
+const downloadUrl = `${repositoryUrl}/archive/refs/heads/main.zip`;
 
 function App() {
   const [platform, setPlatform] = useState<InstallPlatform>(
@@ -57,6 +67,9 @@ function App() {
             </p>
             <div className="hero-actions">
               <a className="button button-primary" href="#install">Install DevCheck <span aria-hidden="true">↓</span></a>
+              <a className="button button-secondary" href={downloadUrl} target="_blank" rel="noreferrer">
+                Download source ZIP <span aria-hidden="true">↓</span>
+              </a>
               <a className="button button-secondary" href={repositoryUrl} target="_blank" rel="noreferrer">
                 View source <span aria-hidden="true">↗</span>
               </a>
@@ -167,8 +180,17 @@ function App() {
                 </button>
               </div>
               <p className="install-note">The virtual environment keeps DevCheck separate from your system Python. Activate it later to use <code>devcheck</code> directly.</p>
+              <p className="download-note">The ZIP contains Python source, not a standalone executable; Python 3.10+ is required.</p>
+              <details className="download-details">
+                <summary>Installing from a downloaded ZIP</summary>
+                <p>Extract the ZIP, open a terminal in the project folder, and run:</p>
+                <pre><code>{extractedInstallCommands[platform]}</code></pre>
+              </details>
               <a className="repo-note" href={repositoryUrl} target="_blank" rel="noreferrer">
                 <span aria-hidden="true">⌘</span> Source code and releases on GitHub <span aria-hidden="true">↗</span>
+              </a>
+              <a className="repo-note download-link" href={downloadUrl} target="_blank" rel="noreferrer">
+                <span aria-hidden="true">↓</span> Download DevCheck source ZIP <span aria-hidden="true">↗</span>
               </a>
             </div>
           </div>
