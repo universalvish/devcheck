@@ -390,6 +390,15 @@ button {
 .feature-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
+  }
+
+  .architecture-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  }
+
+  .architecture-card:not(:last-child)::after {
+  display: none;
   gap: 15px;
 }
 
@@ -423,6 +432,147 @@ button {
   color: var(--muted);
   font-size: 12px;
   line-height: 1.65;
+}
+
+.architecture-section {
+  padding-block: 0 100px;
+}
+
+.architecture-section .section-heading {
+  margin-bottom: 30px;
+}
+
+.architecture-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.architecture-card {
+  position: relative;
+  min-height: 275px;
+  padding: 21px 18px;
+  border: 1px solid #3b5146;
+  border-radius: 8px;
+  color: #e7eee8;
+  background: linear-gradient(155deg, #1d2c25, #17231e);
+}
+
+.architecture-card:not(:last-child)::after {
+  content: "→";
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  right: -17px;
+  color: #9dc878;
+  font-size: 20px;
+  font-weight: 700;
+  transform: translate(50%, -50%);
+}
+
+.architecture-card-ai {
+  border-color: #6764a2;
+  background: linear-gradient(155deg, #23283c, #1a222e);
+}
+
+.architecture-index {
+  color: #a7cf7e;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .08em;
+}
+
+.architecture-card h3 {
+  margin: 18px 0 10px;
+  font-size: 15px;
+  letter-spacing: -.02em;
+}
+
+.architecture-card p {
+  min-height: 70px;
+  margin: 0 0 14px;
+  color: #b7c4ba;
+  font-size: 10px;
+  line-height: 1.7;
+}
+
+.architecture-card p code {
+  color: #d7ed9f;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 9px;
+}
+
+.architecture-card pre {
+  overflow: auto;
+  margin: 0 0 14px;
+  padding: 10px;
+  border: 1px solid #34463c;
+  border-radius: 5px;
+  color: #e4ede3;
+  background: #101a15;
+}
+
+.architecture-card pre code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 9px;
+  line-height: 1.6;
+}
+
+.architecture-module {
+  display: inline-flex;
+  margin: 4px 4px 0 0;
+  padding: 4px 6px;
+  border: 1px solid #3d5748;
+  border-radius: 4px;
+  color: #b9d985;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 8px;
+}
+
+.architecture-sequence,
+.architecture-permission {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 15px 0;
+}
+
+.architecture-sequence span,
+.architecture-permission span {
+  padding: 6px 7px;
+  border: 1px solid #496153;
+  border-radius: 4px;
+  color: #e6efe4;
+  background: #263a2e;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 8px;
+  white-space: nowrap;
+}
+
+.architecture-sequence b,
+.architecture-permission b {
+  color: #a7cf7e;
+  font-size: 10px;
+}
+
+.architecture-permission {
+  gap: 4px;
+  margin-top: 21px;
+}
+
+.architecture-permission span {
+  padding-inline: 5px;
+  font-family: inherit;
+  font-size: 8px;
+}
+
+.architecture-privacy {
+  margin: 17px 0 0;
+  color: #758178;
+  font-size: 10px;
+  line-height: 1.7;
 }
 
 .learning-section {
@@ -1079,6 +1229,10 @@ a:focus-visible {
     display: none;
   }
 
+  .header-nav a[href="#workflow"] {
+    display: none;
+  }
+
   .header-nav a[href="#browser-tool"] {
     display: none;
   }
@@ -1135,6 +1289,18 @@ a:focus-visible {
   .feature-grid {
     grid-template-columns: 1fr;
     gap: 10px;
+  }
+
+  .architecture-section {
+    padding-bottom: 65px;
+  }
+
+  .architecture-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .architecture-card {
+    min-height: 0;
   }
 
   .feature-card {

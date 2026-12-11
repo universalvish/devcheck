@@ -141,6 +141,7 @@ function App() {
         </a>
         <nav className="header-nav" aria-label="Main navigation">
           <a href="#features">What it does</a>
+          <a href="#workflow">Flow</a>
           <a href="#try-it">Try it</a>
           <a href="#browser-tool">Web trial</a>
           <a href="#install">Install</a>
@@ -222,6 +223,50 @@ function App() {
               <code>devcheck --explain</code>
             </article>
           </div>
+        </section>
+
+        <section className="architecture-section section-wrap" id="workflow">
+          <div className="section-heading">
+            <p className="eyebrow">SOFTWARE FLOW &amp; ARCHITECTURE</p>
+            <h2>How DevCheck <span>works.</span></h2>
+            <p>Local diagnostics first. Redacted reporting by default. Optional AI only after your approval.</p>
+          </div>
+          <div className="architecture-grid" aria-label="DevCheck execution flow">
+            <article className="architecture-card">
+              <span className="architecture-index">01 / INPUT</span>
+              <h3>CLI &amp; configuration</h3>
+              <p><code>cli.py</code> parses a target, optional <code>--log</code>, output mode, and timeout.</p>
+              <pre><code>devcheck example.com{'\n'}  --log app.log</code></pre>
+              <span className="architecture-module">cli.py</span>
+            </article>
+            <article className="architecture-card">
+              <span className="architecture-index">02 / CHECKS</span>
+              <h3>Network &amp; local logs</h3>
+              <div className="architecture-sequence"><span>DNS</span><b>→</b><span>TCP</span><b>→</b><span>HTTP GET</span></div>
+              <p>Network checks stop at the first failure. Log files are read locally and filtered for recent errors.</p>
+              <span className="architecture-module">core_checks.py</span>
+              <span className="architecture-module">log_reader.py</span>
+            </article>
+            <article className="architecture-card">
+              <span className="architecture-index">03 / SAFE REPORT</span>
+              <h3>Redact &amp; format</h3>
+              <p>Sensitive values are masked before terminal or JSON output, and before any optional AI request.</p>
+              <pre><code>api_key=***REDACTED***</code></pre>
+              <span className="architecture-module">security.py</span>
+              <span className="architecture-module">reporting.py</span>
+            </article>
+            <article className="architecture-card architecture-card-ai">
+              <span className="architecture-index">04 / OPTIONAL AI</span>
+              <h3>Ask before sending</h3>
+              <p><code>--explain</code> and <code>--chat</code> use your BYOK settings. Each request waits for explicit approval.</p>
+              <div className="architecture-permission"><span>Permission</span><b>→</b><span>Action</span><b>→</b><span>Result</span></div>
+              <span className="architecture-module">ai_assistant.py</span>
+            </article>
+          </div>
+          <p className="architecture-privacy">
+            Network checks contact the target you specify. Logs are processed locally.
+            A BYOK request sends redacted diagnostic context to your configured AI endpoint only after approval.
+          </p>
         </section>
 
         <section className="learning-section section-wrap" id="try-it">
