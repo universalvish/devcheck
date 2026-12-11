@@ -15,7 +15,7 @@ const browserUnquotedSecretPattern = new RegExp(
   String.raw`(\b${browserSensitiveKeyName}\s*[:=]\s*)([^\s"'&,;}\])<>]+)`,
   'gi',
 );
-const browserErrorPattern = /\b(?:error|err|exception|traceback|fatal|critical|crit|failed|failure|fail|panic|timeout|timed\s+out|refused|denied|unhandled|segfault|oom|5\d\d)\b/i;
+const browserErrorPattern = /\b(?:error|err|exception|traceback|fatal|critical|crit|failed|failure|fail|panic|timeout|timed\s+out|refused|denied|not\s+found|unhandled|segfault|oom|[45]\d\d)\b/i;
 
 function redactBrowserSecrets(text: string): string {
   return text
@@ -39,6 +39,279 @@ function redactBrowserSecrets(text: string): string {
     .replace(/\bpypi-[A-Za-z0-9_-]{20,}\b/g, '***REDACTED***')
     .replace(browserQuotedSecretPattern, '$1$2***REDACTED***$4')
     .replace(browserUnquotedSecretPattern, '$1***REDACTED***');
+}
+
+type BrowserAnalysis = {
+  title: string;
+  summary: string;
+  steps: string[];
+  evidence: string[];
+  kind: 'issue' | 'ok' | 'info';
+};
+
+type JsonRecord = Record<string, unknown>;
+
+const browserSampleReport = `{
+  "ok": false,
+  "checks": {
+    "ok": false,
+    "failed_stage": "tcp",
+    "error": "TCP connection refused on 203.0.113.10:443.",
+    "tcp": { "ok": false, "port": 443, "error": "Connection refused" },
+    "http": null
+  },
+  "log": null
+}`;
+
+function isJsonRecord(value: unknown): value is JsonRecord {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function getString(value: unknown): string {
+  return typeof value === 'string' ? value : '';
+}
+
+function httpAdvice(status: number): Pick<BrowserAnalysis, 'title' | 'summary' | 'steps'> {
+  if (status === 401 || status === 403) {
+    return {
+      title: `HTTP ${status}: access was not authorized`,
+      summary: 'The server responded, but credentials or permissions were rejected.',
+      steps: ['Check the endpoint and account permissions.', 'Do not paste passwords or API keys into a public report.'],
+    };
+  }
+  if (status === 404) {
+    return {
+      title: 'HTTP 404: endpoint was not found',
+      summary: 'The host responded, but the requested path or route was not found.',
+      steps: ['Check the URL path and trailing slash.', 'Confirm that the service exposes this route.'],
+    };
+  }
+  if (status === 429) {
+    return {
+      title: 'HTTP 429: request was rate limited',
+      summary: 'The service is temporarily limiting requests.',
+      steps: ['Wait before retrying.', 'Check the service rate-limit policy and request volume.'],
+    };
+  }
+  if (status >= 500) {
+    return {
+      title: `HTTP ${status}: server-side failure`,
+      summary: 'The server or an upstream proxy returned an error.',
+      steps: ['Check the application and reverse-proxy health.', 'Review server logs around the request time.'],
+    };
+  }
+  return {
+    title: `HTTP ${status}: request did not succeed`,
+    summary: 'The server responded with a status that DevCheck treats as a failed check.',
+    steps: ['Confirm the expected URL, method, and server response.', 'Check service logs for details at the request time.'],
+  };
+}
+
+function analyzeLogLines(lines: string[]): BrowserAnalysis {
+  const matchedErrors = lines.filter(line => browserErrorPattern.test(line));
+  const relevantLines = matchedErrors.length > 0 ? matchedErrors : lines;
+  const evidence = relevantLines.slice(-5).map(line => redactBrowserSecrets(line));
+  const joined = evidence.join('\n');
+  const lower = joined.toLowerCase();
+  const statusMatch = joined.match(/\bHTTP(?:\s+GET)?\s*(?:returned\s*)?(?:status\s*)?([45]\d\d)\b|\bstatus\s+([45]\d\d)\b/i);
+  const status = Number(statusMatch?.[1] || statusMatch?.[2]);
+
+  if (matchedErrors.length === 0) {
+    return {
+      title: 'No error keywords found',
+      summary: 'The recent log lines do not show a recognized failure.',
+      steps: ['If the problem persists, run DevCheck against the target and paste its --json report.', 'Check application logs at the time the problem occurred.'],
+      evidence,
+      kind: 'ok',
+    };
+  }
+  if (statusMatch && Number.isFinite(status)) {
+    return {...httpAdvice(status), evidence, kind: 'issue'};
+  }
+  if (/nxdomain|name resolution|dns resolution|unknown host|getaddrinfo/i.test(joined)) {
+    return {
+      title: 'Name resolution problem',
+      summary: 'The hostname could not be translated to an IP address.',
+      steps: ['Check the hostname spelling.', 'Check DNS/VPN settings or try an approved resolver diagnostic such as nslookup.'],
+      evidence,
+      kind: 'issue',
+    };
+  }
+  if (/connection refused|tcp connection.*failed/i.test(joined)) {
+    return {
+      title: 'TCP connection was refused',
+      summary: 'The host was found, but the requested port did not accept the connection.',
+      steps: ['Confirm the service is running and listening on the reported port.', 'Check firewall or network policy without disabling protections.'],
+      evidence,
+      kind: 'issue',
+    };
+  }
+  if (/timed?\s*out|timeout/i.test(lower)) {
+    return {
+      title: 'A request timed out',
+      summary: 'The service did not respond within the configured time.',
+      steps: ['Check connectivity and whether the service is healthy.', 'Retry with a reasonable higher CLI timeout if the service is known to be slow.'],
+      evidence,
+      kind: 'issue',
+    };
+  }
+  if (/ssl|tls|certificate/i.test(lower)) {
+    return {
+      title: 'TLS or certificate error',
+      summary: 'The secure connection could not be verified or established.',
+      steps: ['Check certificate validity, hostname matching, and system clock.', 'Do not disable certificate verification as a workaround.'],
+      evidence,
+      kind: 'issue',
+    };
+  }
+  if (/permission denied|access denied|file not found|no such file|not a directory/i.test(lower)) {
+    return {
+      title: 'Local file or permission problem',
+      summary: 'The log path may be incorrect, unreadable, or not a regular file.',
+      steps: ['Confirm the file path and that the file exists.', 'Check read permissions and select the log file itself, not a folder.'],
+      evidence,
+      kind: 'issue',
+    };
+  }
+  return {
+    title: 'Log errors found',
+    summary: 'The log has error lines, but this helper could not match them to a specific cause.',
+    steps: ['Review the surrounding lines and timestamp.', 'Run DevCheck with --json and paste the redacted report here for stage-specific guidance.'],
+    evidence,
+    kind: 'info',
+  };
+}
+
+function analyzeDevCheckJson(value: unknown): BrowserAnalysis[] | null {
+  if (!isJsonRecord(value) || (!('checks' in value) && !('log' in value))) return null;
+
+  const analyses: BrowserAnalysis[] = [];
+  const checks = isJsonRecord(value.checks) ? value.checks : null;
+  if (checks?.ok === false) {
+    const stage = getString(checks.failed_stage);
+    const error = redactBrowserSecrets(getString(checks.error));
+    const http = isJsonRecord(checks.http) ? checks.http : null;
+    const status = typeof http?.status === 'number' ? http.status : null;
+
+    if (stage === 'http' && status !== null) {
+      analyses.push({...httpAdvice(status), evidence: error ? [error] : [], kind: 'issue'});
+    } else if (stage === 'normalize') {
+      analyses.push({
+        title: 'Target URL could not be parsed',
+        summary: error || 'The target URL is not in a supported format.',
+        steps: ['Use an http:// or https:// URL.', 'Remove spaces and confirm any port is between 1 and 65535.'],
+        evidence: error ? [error] : [],
+        kind: 'issue',
+      });
+    } else if (stage === 'dns') {
+      analyses.push({
+        title: 'DNS lookup failed',
+        summary: error || 'The hostname could not be resolved.',
+        steps: ['Check the hostname spelling.', 'Check DNS, VPN, and network connectivity; retry when the resolver is available.'],
+        evidence: error ? [error] : [],
+        kind: 'issue',
+      });
+    } else if (stage === 'tcp') {
+      analyses.push({
+        title: 'TCP connection failed',
+        summary: error || 'The target did not accept a connection on the selected port.',
+        steps: ['Confirm the service is running and listening on the reported port.', 'Check firewall or network policy without disabling protections.'],
+        evidence: error ? [error] : [],
+        kind: 'issue',
+      });
+    } else if (stage === 'http') {
+      analyses.push({
+        title: 'HTTP request failed',
+        summary: error || 'The HTTP request did not succeed.',
+        steps: ['Check the endpoint path and service health.', 'Review the server or proxy logs around the request time.'],
+        evidence: error ? [error] : [],
+        kind: 'issue',
+      });
+    } else {
+      analyses.push({
+        title: 'Diagnostic check failed',
+        summary: error || 'DevCheck reported a failure without a recognized stage.',
+        steps: ['Review the redacted report details.', 'Retry with the target and timeout you expect.'],
+        evidence: error ? [error] : [],
+        kind: 'issue',
+      });
+    }
+  }
+
+  const log = isJsonRecord(value.log) ? value.log : null;
+  if (log?.ok === false) {
+    const error = redactBrowserSecrets(getString(log.error));
+    analyses.push({
+      title: 'DevCheck could not read the log',
+      summary: error || 'The selected log file could not be read.',
+      steps: ['Check that the path exists and points to a file.', 'Check read permissions and retry with a text log.'],
+      evidence: error ? [error] : [],
+      kind: 'issue',
+    });
+  } else if (log?.ok === true) {
+    const lines = Array.isArray(log.lines) ? log.lines.filter((line): line is string => typeof line === 'string') : [];
+    if (lines.length > 0) analyses.push(analyzeLogLines(lines));
+  }
+
+  if (analyses.length > 0) return analyses;
+  return [{
+    title: value.ok === true ? 'No failure reported' : 'Report loaded',
+    summary: value.ok === true
+      ? 'DevCheck reports that the requested checks completed successfully.'
+      : 'The report contains no recognized failed check or unreadable log.',
+    steps: ['If the issue persists, rerun DevCheck for the same target and paste the latest --json report.'],
+    evidence: [],
+    kind: value.ok === true ? 'ok' : 'info',
+  }];
+}
+
+function analyzeBrowserInput(input: string): BrowserAnalysis[] {
+  const trimmed = input.trim();
+  if (!trimmed) {
+    return [{
+      title: 'No diagnostic data',
+      summary: 'Paste a DevCheck --json report or log text first.',
+      steps: ['Run devcheck <target> --json or choose a local text log.'],
+      evidence: [],
+      kind: 'info',
+    }];
+  }
+  if (trimmed.length > browserLogMaxChars) {
+    return [{
+      title: 'Input exceeds the size limit',
+      summary: 'The browser helper accepts up to 1 MB of text at a time.',
+      steps: ['Trim the input to the relevant recent log lines and try again.'],
+      evidence: [],
+      kind: 'issue',
+    }];
+  }
+
+  if (trimmed.startsWith('{')) {
+    try {
+      const parsed: unknown = JSON.parse(redactBrowserSecrets(trimmed));
+      const analyses = analyzeDevCheckJson(parsed);
+      return analyses || [{
+        title: 'JSON is not a DevCheck report',
+        summary: 'The JSON is valid, but it does not contain DevCheck checks/log fields.',
+        steps: ['Paste the complete output from devcheck <target> --json.'],
+        evidence: [],
+        kind: 'info',
+      }];
+    } catch (error) {
+      return [{
+        title: 'Could not parse JSON report',
+        summary: error instanceof SyntaxError ? 'The JSON is incomplete or invalid.' : 'The report could not be parsed.',
+        steps: ['Copy the complete CLI output, including the opening and closing braces, then try again.'],
+        evidence: [],
+        kind: 'issue',
+      }];
+    }
+  }
+
+  const lines = trimmed.split(/\r?\n/).filter(line => line.trim());
+  const recent = lines.slice(-200);
+  const errors = recent.filter(line => browserErrorPattern.test(line));
+  return [analyzeLogLines(errors.length ? errors.slice(-50) : recent.slice(-50))];
 }
 
 const installCommands: Record<InstallPlatform, string> = {
@@ -79,8 +352,8 @@ function App() {
   );
   const [copyMessage, setCopyMessage] = useState('');
   const [browserLogInput, setBrowserLogInput] = useState(browserSampleLog);
-  const [browserLogOutput, setBrowserLogOutput] = useState('');
-  const [browserLogMessage, setBrowserLogMessage] = useState('');
+  const [browserAnalyses, setBrowserAnalyses] = useState<BrowserAnalysis[] | null>(null);
+  const [browserLogNotice, setBrowserLogNotice] = useState('');
   const [browserLogError, setBrowserLogError] = useState('');
 
   async function copyInstallCommand() {
@@ -94,21 +367,10 @@ function App() {
     window.setTimeout(() => setCopyMessage(''), 2600);
   }
 
-  function inspectBrowserLog() {
+  function runTroubleshootingHelper() {
     setBrowserLogError('');
-    const nonEmptyLines = browserLogInput.split(/\r?\n/).filter(line => line.trim());
-    const recentLines = nonEmptyLines.slice(-200);
-    const errors = recentLines.filter(line => browserErrorPattern.test(line));
-    const selectedLines = errors.length ? errors.slice(-50) : recentLines.slice(-50);
-
-    setBrowserLogOutput(redactBrowserSecrets(selectedLines.join('\n')).slice(-4000));
-    setBrowserLogMessage(
-      selectedLines.length === 0
-        ? 'No non-empty log lines to show.'
-        : errors.length
-          ? `Showing ${selectedLines.length} recent error line(s).`
-          : `No error keywords found; showing ${selectedLines.length} recent line(s).`,
-    );
+    setBrowserLogNotice('');
+    setBrowserAnalyses(analyzeBrowserInput(browserLogInput));
   }
 
   async function loadBrowserLogFile(event: ChangeEvent<HTMLInputElement>) {
@@ -116,8 +378,8 @@ function App() {
     if (!file) return;
 
     setBrowserLogError('');
-    setBrowserLogOutput('');
-    setBrowserLogMessage('');
+    setBrowserAnalyses(null);
+    setBrowserLogNotice('');
     if (file.size > browserLogMaxChars) {
       setBrowserLogError('Choose a log file smaller than 1 MB for this browser demo.');
       event.target.value = '';
@@ -126,7 +388,7 @@ function App() {
 
     try {
       setBrowserLogInput(await file.text());
-      setBrowserLogMessage(`Loaded ${file.name} locally. The file was not uploaded.`);
+      setBrowserLogNotice(`Loaded ${file.name} locally. The file was not uploaded.`);
     } catch (error) {
       setBrowserLogError(`Could not read the selected file: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -303,49 +565,81 @@ function App() {
 
         <section className="browser-tool-section section-wrap" id="browser-tool">
           <div className="browser-tool-copy">
-            <p className="eyebrow">RUN IN YOUR BROWSER</p>
-            <h2>Try local log checks.<br /><span>Keep the data here.</span></h2>
+            <p className="eyebrow">ONLINE TROUBLESHOOTING HELPER</p>
+            <h2>Find the cause.<br /><span>Get a safe next step.</span></h2>
             <p>
-              Paste a log or choose a small local file. This page filters recent error
-              lines and masks common secrets in your browser; it does not upload the log.
+              Paste a DevCheck <code>--json</code> report or a log, then get likely causes
+              and practical next steps. You can also choose a local text or JSON file.
             </p>
             <p className="browser-tool-limitation">
-              Browser security does not allow the CLI's raw DNS and TCP checks here.
-              Use the installed CLI for complete DNS → TCP → HTTP diagnostics.
+              Analysis stays in this browser; no report is uploaded. To run real DNS,
+              TCP, and HTTP checks, use the CLI and paste its redacted JSON output here.
             </p>
           </div>
           <div className="browser-tool-card">
-            <label className="browser-log-label" htmlFor="browser-log-input">Log text</label>
+            <label className="browser-log-label" htmlFor="browser-log-input">DevCheck JSON report or log text</label>
             <textarea
               id="browser-log-input"
               value={browserLogInput}
               maxLength={browserLogMaxChars}
-              onChange={event => setBrowserLogInput(event.target.value)}
+              onChange={event => {
+                setBrowserLogInput(event.target.value);
+                setBrowserAnalyses(null);
+                setBrowserLogNotice('');
+              }}
               spellCheck={false}
             />
             <div className="browser-tool-controls">
               <label className="file-picker">
                 Choose local log
-                <input type="file" accept=".log,.txt,text/plain" onChange={event => void loadBrowserLogFile(event)} />
+                <input type="file" accept=".log,.txt,.json,application/json,text/plain" onChange={event => void loadBrowserLogFile(event)} />
               </label>
-              <button className="button button-primary" type="button" onClick={inspectBrowserLog}>Inspect locally</button>
+              <button className="button button-primary" type="button" onClick={runTroubleshootingHelper}>Analyze locally</button>
+              <button
+                className="button button-secondary"
+                type="button"
+                onClick={() => {
+                  setBrowserLogInput(browserSampleReport);
+                  setBrowserAnalyses(null);
+                  setBrowserLogError('');
+                  setBrowserLogNotice('Loaded a sample TCP-failure report. No network request was made.');
+                }}
+              >
+                Try sample report
+              </button>
               <button
                 className="button button-secondary"
                 type="button"
                 onClick={() => {
                   setBrowserLogInput(browserSampleLog);
-                  setBrowserLogOutput('');
-                  setBrowserLogMessage('');
+                  setBrowserAnalyses(null);
+                  setBrowserLogNotice('');
                   setBrowserLogError('');
                 }}
               >
                 Reset sample
               </button>
             </div>
-            <p className="browser-tool-privacy">Local-only browser processing · 1 MB maximum · No API key</p>
+            <p className="browser-tool-privacy">Local-only analysis · 1 MB maximum · No API key · No server request</p>
             {browserLogError && <p className="browser-tool-error" role="alert">{browserLogError}</p>}
-            {browserLogMessage && <p className="browser-tool-status" aria-live="polite">{browserLogMessage}</p>}
-            {browserLogOutput && <pre className="browser-log-output" aria-label="Redacted log results"><code>{browserLogOutput}</code></pre>}
+            {browserLogNotice && <p className="browser-tool-status" aria-live="polite">{browserLogNotice}</p>}
+            {browserAnalyses && (
+              <div className="troubleshooting-results" aria-live="polite">
+                {browserAnalyses.map((analysis, index) => (
+                  <article className={`troubleshooting-result result-${analysis.kind}`} key={`${analysis.title}-${index}`}>
+                    <span className="diagnosis-label">{analysis.kind === 'issue' ? 'POSSIBLE ISSUE' : analysis.kind === 'ok' ? 'CHECK PASSED' : 'ANALYSIS'}</span>
+                    <h3>{analysis.title}</h3>
+                    <p>{analysis.summary}</p>
+                    <ol>
+                      {analysis.steps.map(step => <li key={step}>{step}</li>)}
+                    </ol>
+                    {analysis.evidence.length > 0 && (
+                      <pre className="browser-log-output"><code>{analysis.evidence.join('\n')}</code></pre>
+                    )}
+                  </article>
+                ))}
+              </div>
+            )}
           </div>
         </section>
 
