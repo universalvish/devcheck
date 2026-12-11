@@ -51,6 +51,12 @@ type BrowserAnalysis = {
 
 type JsonRecord = Record<string, unknown>;
 
+type SiteHealthCheck = {
+  name: string;
+  ok: boolean;
+  detail: string;
+};
+
 const browserSampleReport = `{
   "ok": false,
   "checks": {
@@ -355,6 +361,8 @@ function App() {
   const [browserAnalyses, setBrowserAnalyses] = useState<BrowserAnalysis[] | null>(null);
   const [browserLogNotice, setBrowserLogNotice] = useState('');
   const [browserLogError, setBrowserLogError] = useState('');
+  const [siteHealthChecks, setSiteHealthChecks] = useState<SiteHealthCheck[] | null>(null);
+  const [siteHealthLoading, setSiteHealthLoading] = useState(false);
 
   async function copyInstallCommand() {
     try {
@@ -371,6 +379,48 @@ function App() {
     setBrowserLogError('');
     setBrowserLogNotice('');
     setBrowserAnalyses(analyzeBrowserInput(browserLogInput));
+  }
+
+  async function runSiteHealthCheck() {
+    setSiteHealthLoading(true);
+    setSiteHealthChecks(null);
+    const siteUrl = new URL(import.meta.env.BASE_URL, window.location.origin);
+    const resources = [
+      {name: 'Website page', url: siteUrl},
+      {name: 'DevCheck logo asset', url: new URL('devcheck-logo.svg', siteUrl)},
+    ];
+
+    const checks = await Promise.all(resources.map(async resource => {
+      const controller = new AbortController();
+      const timeoutId = window.setTimeout(() => controller.abort(), 5000);
+      try {
+        const response = await fetch(resource.url, {
+          cache: 'no-store',
+          credentials: 'omit',
+          mode: 'same-origin',
+          redirect: 'error',
+          signal: controller.signal,
+        });
+        return {
+          name: resource.name,
+          ok: response.ok,
+          detail: response.ok ? `HTTP ${response.status}` : `HTTP ${response.status} response`,
+        };
+      } catch (error) {
+        return {
+          name: resource.name,
+          ok: false,
+          detail: controller.signal.aborted
+            ? 'Request timed out after 5 seconds.'
+            : error instanceof Error ? error.message : String(error),
+        };
+      } finally {
+        window.clearTimeout(timeoutId);
+      }
+    }));
+
+    setSiteHealthChecks(checks);
+    setSiteHealthLoading(false);
   }
 
   async function loadBrowserLogFile(event: ChangeEvent<HTMLInputElement>) {
@@ -640,6 +690,30 @@ function App() {
                 ))}
               </div>
             )}
+            <section className="site-health-panel" aria-labelledby="site-health-heading">
+              <div>
+                <h3 id="site-health-heading">Check this website</h3>
+                <p>Tests only this site and its logo asset. No shell commands, uploads, or external targets.</p>
+              </div>
+              <button
+                className="button button-secondary"
+                type="button"
+                onClick={() => void runSiteHealthCheck()}
+                disabled={siteHealthLoading}
+              >
+                {siteHealthLoading ? 'Checking…' : 'Run site check'}
+              </button>
+              {siteHealthChecks && (
+                <ul className="site-health-results" aria-live="polite">
+                  {siteHealthChecks.map(check => (
+                    <li className={check.ok ? 'site-health-ok' : 'site-health-fail'} key={check.name}>
+                      <strong>{check.ok ? 'PASS' : 'CHECK'}</strong>
+                      <span>{check.name}: {check.detail}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
           </div>
         </section>
 

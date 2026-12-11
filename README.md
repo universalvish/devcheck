@@ -22,7 +22,7 @@ The install page will be available at [universalvish.github.io/devcheck](https:/
 
 Connect this repository to Netlify and use the repository's `netlify.toml`: it builds with `npm run build`, publishes `dist`, and selects Node 22. The static website does not need a Python server or additional server dependencies; its troubleshooting helper runs locally in the browser. Full DNS → TCP → HTTP checks remain in the installed CLI because a static browser page cannot open raw TCP sockets.
 
-The website's troubleshooting helper can analyze pasted DevCheck `--json` output or a local log/JSON text file (up to 1 MB). It identifies common DNS, TCP, HTTP, and log-read failures, suggests safe next steps, filters recent log errors, and masks common secrets. Analysis stays in the browser; it does not upload the input or contact the diagnostic target.
+The website's troubleshooting helper can analyze pasted DevCheck `--json` output or a local log/JSON text file (up to 1 MB). It identifies common DNS, TCP, HTTP, and log-read failures, suggests safe next steps, filters recent log errors, and masks common secrets. Analysis stays in the browser; it does not upload the input or contact the diagnostic target. A separate site check makes same-origin requests only to the current website page and its bundled logo, with a five-second timeout; it does not accept arbitrary hosts or run shell commands.
 
 To install the latest version directly from this repository, create a virtual environment and install the source archive. Python 3.10+ is required; Git is not.
 
