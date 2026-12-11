@@ -18,6 +18,10 @@ DevCheck is a Python standard-library network and log diagnostics CLI with optio
 
 The install page will be available at [universalvish.github.io/devcheck](https://universalvish.github.io/devcheck/) after GitHub Pages is enabled for this repository. Before the first deployment, a repository owner must open **Settings → Pages → Build and deployment**, set **Source** to **GitHub Actions**, and save. The workflow's default token cannot create or change this repository setting.
 
+### Deploy the website on Netlify
+
+Connect this repository to Netlify and use the repository's `netlify.toml`: it builds with `npm run build`, publishes `dist`, and selects Node 22. The static website does not need a Python server or additional server dependencies; its browser log trial runs locally. Full DNS → TCP → HTTP checks remain in the installed CLI because a static browser page cannot open raw TCP sockets.
+
 The website's browser trial can inspect pasted log text or a small local text file (up to 1 MB). It filters recent errors and masks common secrets in the browser without uploading the log. This is a limited preview; use the CLI for its full log handling and DNS → TCP → HTTP checks, which browsers cannot perform with raw sockets.
 
 To install the latest version directly from this repository, create a virtual environment and install the source archive. Python 3.10+ is required; Git is not.
