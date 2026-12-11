@@ -5,19 +5,30 @@ type InstallPlatform = 'windows' | 'unix';
 const installCommands: Record<InstallPlatform, string> = {
   windows: `py -m venv .venv
 .\\.venv\\Scripts\\python.exe -m pip install https://github.com/universalvish/devcheck/archive/refs/heads/main.zip
-.\\.venv\\Scripts\\devcheck.exe --help`,
+.\\.venv\\Scripts\\python.exe -m devcheck --help`,
   unix: `python3 -m venv .venv
 .venv/bin/python -m pip install https://github.com/universalvish/devcheck/archive/refs/heads/main.zip
-.venv/bin/devcheck --help`,
+.venv/bin/python -m devcheck --help`,
 };
 
 const extractedInstallCommands: Record<InstallPlatform, string> = {
   windows: `py -m venv .venv
 .\\.venv\\Scripts\\python.exe -m pip install .
-.\\.venv\\Scripts\\devcheck.exe --help`,
+.\\.venv\\Scripts\\python.exe -m devcheck --help`,
   unix: `python3 -m venv .venv
 .venv/bin/python -m pip install .
-.venv/bin/devcheck --help`,
+.venv/bin/python -m devcheck --help`,
+};
+
+const trialCommands: Record<InstallPlatform, string> = {
+  windows: `@('INFO startup complete', 'ERROR api_key=sk-demo-123456 password=samplepass') | Set-Content devcheck-demo.log
+.\\.venv\\Scripts\\python.exe -m devcheck --log devcheck-demo.log --json
+Remove-Item devcheck-demo.log
+.\\.venv\\Scripts\\python.exe -m devcheck example.com --timeout 5`,
+  unix: `printf '%s\\n' 'INFO startup complete' 'ERROR api_key=sk-demo-123456 password=samplepass' > devcheck-demo.log
+.venv/bin/python -m devcheck --log devcheck-demo.log --json
+rm devcheck-demo.log
+.venv/bin/python -m devcheck example.com --timeout 5`,
 };
 
 const repositoryUrl = 'https://github.com/universalvish/devcheck';
@@ -44,11 +55,12 @@ function App() {
     <div className="site-shell">
       <header className="site-header">
         <a className="brand" href="#top" aria-label="DevCheck home">
-          <span className="brand-mark" aria-hidden="true">D</span>
+          <img className="brand-mark" src={`${import.meta.env.BASE_URL}devcheck-logo.svg`} alt="" />
           <span>DEVCHECK<span className="brand-period">.</span></span>
         </a>
         <nav className="header-nav" aria-label="Main navigation">
           <a href="#features">What it does</a>
+          <a href="#try-it">Try it</a>
           <a href="#install">Install</a>
           <a className="github-link" href={repositoryUrl} target="_blank" rel="noreferrer">
             GitHub <span aria-hidden="true">↗</span>
@@ -68,7 +80,7 @@ function App() {
             <div className="hero-actions">
               <a className="button button-primary" href="#install">Install DevCheck <span aria-hidden="true">↓</span></a>
               <a className="button button-secondary" href={downloadUrl} target="_blank" rel="noreferrer">
-                Download source ZIP <span aria-hidden="true">↓</span>
+                Download full ZIP <span aria-hidden="true">↓</span>
               </a>
               <a className="button button-secondary" href={repositoryUrl} target="_blank" rel="noreferrer">
                 View source <span aria-hidden="true">↗</span>
@@ -130,12 +142,44 @@ function App() {
           </div>
         </section>
 
+        <section className="learning-section section-wrap" id="try-it">
+          <div className="learning-copy">
+            <p className="eyebrow">LEARN BY DOING</p>
+            <h2>Understand each step.<br /><span>Try it on your machine.</span></h2>
+            <p>
+              DevCheck is for learning and practicing practical diagnostics. See how DNS,
+              TCP, and HTTP checks fit together, or inspect a local log and see sensitive
+              values redacted. The local log trial does not contact an external service.
+            </p>
+            <ol className="learning-steps">
+              <li><span>01</span><strong>DNS</strong><small>Resolve the host name.</small></li>
+              <li><span>02</span><strong>TCP</strong><small>Test the selected port.</small></li>
+              <li><span>03</span><strong>HTTP GET</strong><small>Read the response status.</small></li>
+            </ol>
+          </div>
+          <div className="trial-panel">
+            <div className="trial-panel-heading">
+              <div>
+                <span className="panel-kicker">QUICK TRIAL · {platform === 'windows' ? 'POWERSHELL' : 'TERMINAL'}</span>
+                <h3>Try the installed tool</h3>
+              </div>
+              <span className="safe-label"><span /> LOCAL FIRST</span>
+            </div>
+            <pre><code>{trialCommands[platform]}</code></pre>
+            <p>
+              The temporary sample log runs locally and shows automatic
+              <code> ***REDACTED***</code> masking. The <code>example.com</code> check
+              needs an internet connection; it does not require an API key.
+            </p>
+          </div>
+        </section>
+
         <section className="install-section" id="install">
           <div className="install-layout section-wrap">
             <div className="install-copy">
               <p className="eyebrow">GET STARTED</p>
               <h2>Ready in a<br /><span>few commands.</span></h2>
-              <p>Install the latest version from GitHub into an isolated Python environment. No Git client or API key required.</p>
+              <p>Install the complete DevCheck Python package from GitHub into an isolated environment. No Git client or API key is required.</p>
               <div className="requirements">
                 <span className="requirements-mark" aria-hidden="true">✓</span>
                 <div><strong>Python 3.10 or newer</strong><small>Core diagnostics use Python's standard library.</small></div>
@@ -180,7 +224,7 @@ function App() {
                 </button>
               </div>
               <p className="install-note">The virtual environment keeps DevCheck separate from your system Python. Activate it later to use <code>devcheck</code> directly.</p>
-              <p className="download-note">The ZIP contains Python source, not a standalone executable; Python 3.10+ is required.</p>
+              <p className="download-note">The complete ZIP contains the Python package and install metadata. It does not bundle a standalone .exe; Python 3.10+ is required.</p>
               <details className="download-details">
                 <summary>Installing from a downloaded ZIP</summary>
                 <p>Extract the ZIP, open a terminal in the project folder, and run:</p>
@@ -190,7 +234,7 @@ function App() {
                 <span aria-hidden="true">⌘</span> Source code and releases on GitHub <span aria-hidden="true">↗</span>
               </a>
               <a className="repo-note download-link" href={downloadUrl} target="_blank" rel="noreferrer">
-                <span aria-hidden="true">↓</span> Download DevCheck source ZIP <span aria-hidden="true">↗</span>
+                <span aria-hidden="true">↓</span> Download complete DevCheck ZIP <span aria-hidden="true">↗</span>
               </a>
             </div>
           </div>
@@ -211,7 +255,7 @@ function App() {
 
       <footer className="site-footer">
         <a className="brand" href="#top">
-          <span className="brand-mark" aria-hidden="true">D</span>
+          <img className="brand-mark" src={`${import.meta.env.BASE_URL}devcheck-logo.svg`} alt="" />
           <span>DEVCHECK<span className="brand-period">.</span></span>
         </a>
         <span>Clear diagnostics. No unnecessary noise.</span>
