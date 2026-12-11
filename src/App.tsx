@@ -1,6 +1,45 @@
-import {useState} from 'react';
+import {useState, type ChangeEvent} from 'react';
 
 type InstallPlatform = 'windows' | 'unix';
+
+const browserSampleLog = `INFO startup complete
+ERROR api_key=demo-value password=demo-value
+INFO health check passed`;
+const browserLogMaxChars = 1_000_000;
+const browserSensitiveKeyName = String.raw`(?:[A-Za-z0-9]+[_-]){0,4}(?:api[_-]?key|apikey|secret[_-]?access[_-]?key|access[_-]?key|private[_-]?key|signing[_-]?key|secret(?:[_-]?key)?|password|passwd|pwd|passphrase|token|session[_-]?id|sessionid|credentials?)`;
+const browserQuotedSecretPattern = new RegExp(
+  String.raw`(["']?${browserSensitiveKeyName}["']?\s*[:=]\s*)(["'])([^"'\r\n]+)(["'])`,
+  'gi',
+);
+const browserUnquotedSecretPattern = new RegExp(
+  String.raw`(\b${browserSensitiveKeyName}\s*[:=]\s*)([^\s"'&,;}\])<>]+)`,
+  'gi',
+);
+const browserErrorPattern = /\b(?:error|err|exception|traceback|fatal|critical|crit|failed|failure|fail|panic|timeout|timed\s+out|refused|denied|unhandled|segfault|oom|5\d\d)\b/i;
+
+function redactBrowserSecrets(text: string): string {
+  return text
+    .replace(/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g, '***REDACTED***')
+    .replace(/\b((?:https?|ftp|postgres(?:ql)?|mysql|redis|mongodb(?:\+srv)?|amqp):\/\/)([^:@/\s]+):([^@/\s]+)@/gi, '$1$2:***REDACTED***@')
+    .replace(/((?:["']?)(?:proxy-)?authorization["']?\s*[:=]\s*["'])([^"'\r\n]+)(["'])/gi, '$1***REDACTED***$3')
+    .replace(/(\b(?:proxy-)?authorization\s*[:=]\s*)(bearer|basic|token|apikey|api-key)\s+([^\s"'`,;}\]]+)/gi, '$1$2 ***REDACTED***')
+    .replace(/(^[ \t]*(?:proxy-)?authorization[ \t]*[:=][ \t]*)(?!\*\*\*REDACTED\*\*\*[ \t]*$)(\S[^\r\n]*)$/gim, '$1***REDACTED***')
+    .replace(/((?:["']?)(?:set-)?cookie["']?\s*[:=]\s*["'])([^"'\r\n]+)(["'])/gi, '$1***REDACTED***$3')
+    .replace(/(\b(?:set-)?cookie\s*[:=]\s*)([^\r\n]+)/gi, '$1***REDACTED***')
+    .replace(/\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, '***REDACTED***')
+    .replace(/\b(?:sk-(?:proj-|ant-api\d*-|live-|test-|svcacct-|admin-)?|pk_(?:live|test)_|rk_(?:live|test)_)[A-Za-z0-9_-]{16,}\b/g, '***REDACTED***')
+    .replace(/\bAIza[0-9A-Za-z_-]{20,}\b/g, '***REDACTED***')
+    .replace(/\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b/g, '***REDACTED***')
+    .replace(/\bgithub_pat_[A-Za-z0-9_]{20,}\b/g, '***REDACTED***')
+    .replace(/\bglpat-[A-Za-z0-9_-]{16,}\b/g, '***REDACTED***')
+    .replace(/\bxox[baprs]-[A-Za-z0-9-]{10,}\b/g, '***REDACTED***')
+    .replace(/\b(?:AKIA|ASIA|AIDA|AROA)[0-9A-Z]{16}\b/g, '***REDACTED***')
+    .replace(/\b(?:hf|gsk|npm)_[A-Za-z0-9]{20,}\b/g, '***REDACTED***')
+    .replace(/\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}\b/g, '***REDACTED***')
+    .replace(/\bpypi-[A-Za-z0-9_-]{20,}\b/g, '***REDACTED***')
+    .replace(browserQuotedSecretPattern, '$1$2***REDACTED***$4')
+    .replace(browserUnquotedSecretPattern, '$1***REDACTED***');
+}
 
 const installCommands: Record<InstallPlatform, string> = {
   windows: `py -m venv .venv
@@ -39,6 +78,10 @@ function App() {
     /windows/i.test(navigator.userAgent) ? 'windows' : 'unix',
   );
   const [copyMessage, setCopyMessage] = useState('');
+  const [browserLogInput, setBrowserLogInput] = useState(browserSampleLog);
+  const [browserLogOutput, setBrowserLogOutput] = useState('');
+  const [browserLogMessage, setBrowserLogMessage] = useState('');
+  const [browserLogError, setBrowserLogError] = useState('');
 
   async function copyInstallCommand() {
     try {
@@ -51,6 +94,44 @@ function App() {
     window.setTimeout(() => setCopyMessage(''), 2600);
   }
 
+  function inspectBrowserLog() {
+    setBrowserLogError('');
+    const nonEmptyLines = browserLogInput.split(/\r?\n/).filter(line => line.trim());
+    const recentLines = nonEmptyLines.slice(-200);
+    const errors = recentLines.filter(line => browserErrorPattern.test(line));
+    const selectedLines = errors.length ? errors.slice(-50) : recentLines.slice(-50);
+
+    setBrowserLogOutput(redactBrowserSecrets(selectedLines.join('\n')).slice(-4000));
+    setBrowserLogMessage(
+      selectedLines.length === 0
+        ? 'No non-empty log lines to show.'
+        : errors.length
+          ? `Showing ${selectedLines.length} recent error line(s).`
+          : `No error keywords found; showing ${selectedLines.length} recent line(s).`,
+    );
+  }
+
+  async function loadBrowserLogFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    setBrowserLogError('');
+    setBrowserLogOutput('');
+    setBrowserLogMessage('');
+    if (file.size > browserLogMaxChars) {
+      setBrowserLogError('Choose a log file smaller than 1 MB for this browser demo.');
+      event.target.value = '';
+      return;
+    }
+
+    try {
+      setBrowserLogInput(await file.text());
+      setBrowserLogMessage(`Loaded ${file.name} locally. The file was not uploaded.`);
+    } catch (error) {
+      setBrowserLogError(`Could not read the selected file: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
   return (
     <div className="site-shell">
       <header className="site-header">
@@ -61,6 +142,7 @@ function App() {
         <nav className="header-nav" aria-label="Main navigation">
           <a href="#features">What it does</a>
           <a href="#try-it">Try it</a>
+          <a href="#browser-tool">Web trial</a>
           <a href="#install">Install</a>
           <a className="github-link" href={repositoryUrl} target="_blank" rel="noreferrer">
             GitHub <span aria-hidden="true">↗</span>
@@ -171,6 +253,54 @@ function App() {
               <code> ***REDACTED***</code> masking. The <code>example.com</code> check
               needs an internet connection; it does not require an API key.
             </p>
+          </div>
+        </section>
+
+        <section className="browser-tool-section section-wrap" id="browser-tool">
+          <div className="browser-tool-copy">
+            <p className="eyebrow">RUN IN YOUR BROWSER</p>
+            <h2>Try local log checks.<br /><span>Keep the data here.</span></h2>
+            <p>
+              Paste a log or choose a small local file. This page filters recent error
+              lines and masks common secrets in your browser; it does not upload the log.
+            </p>
+            <p className="browser-tool-limitation">
+              Browser security does not allow the CLI's raw DNS and TCP checks here.
+              Use the installed CLI for complete DNS → TCP → HTTP diagnostics.
+            </p>
+          </div>
+          <div className="browser-tool-card">
+            <label className="browser-log-label" htmlFor="browser-log-input">Log text</label>
+            <textarea
+              id="browser-log-input"
+              value={browserLogInput}
+              maxLength={browserLogMaxChars}
+              onChange={event => setBrowserLogInput(event.target.value)}
+              spellCheck={false}
+            />
+            <div className="browser-tool-controls">
+              <label className="file-picker">
+                Choose local log
+                <input type="file" accept=".log,.txt,text/plain" onChange={event => void loadBrowserLogFile(event)} />
+              </label>
+              <button className="button button-primary" type="button" onClick={inspectBrowserLog}>Inspect locally</button>
+              <button
+                className="button button-secondary"
+                type="button"
+                onClick={() => {
+                  setBrowserLogInput(browserSampleLog);
+                  setBrowserLogOutput('');
+                  setBrowserLogMessage('');
+                  setBrowserLogError('');
+                }}
+              >
+                Reset sample
+              </button>
+            </div>
+            <p className="browser-tool-privacy">Local-only browser processing · 1 MB maximum · No API key</p>
+            {browserLogError && <p className="browser-tool-error" role="alert">{browserLogError}</p>}
+            {browserLogMessage && <p className="browser-tool-status" aria-live="polite">{browserLogMessage}</p>}
+            {browserLogOutput && <pre className="browser-log-output" aria-label="Redacted log results"><code>{browserLogOutput}</code></pre>}
           </div>
         </section>
 

@@ -18,6 +18,8 @@ DevCheck is a Python standard-library network and log diagnostics CLI with optio
 
 The install page will be available at [universalvish.github.io/devcheck](https://universalvish.github.io/devcheck/) after GitHub Pages is enabled for this repository. Before the first deployment, a repository owner must open **Settings → Pages → Build and deployment**, set **Source** to **GitHub Actions**, and save. The workflow's default token cannot create or change this repository setting.
 
+The website's browser trial can inspect pasted log text or a small local text file (up to 1 MB). It filters recent errors and masks common secrets in the browser without uploading the log. This is a limited preview; use the CLI for its full log handling and DNS → TCP → HTTP checks, which browsers cannot perform with raw sockets.
+
 To install the latest version directly from this repository, create a virtual environment and install the source archive. Python 3.10+ is required; Git is not.
 
 [Download the DevCheck source ZIP](https://github.com/universalvish/devcheck/archive/refs/heads/main.zip). This is Python source code, not a standalone executable; install it with the commands below.
@@ -27,7 +29,7 @@ Windows PowerShell:
 ```powershell
 py -m venv .venv
 .\.venv\Scripts\python.exe -m pip install https://github.com/universalvish/devcheck/archive/refs/heads/main.zip
-.\.venv\Scripts\devcheck.exe --help
+.\.venv\Scripts\python.exe -m devcheck --help
 ```
 
 macOS / Linux:
@@ -35,7 +37,7 @@ macOS / Linux:
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m pip install https://github.com/universalvish/devcheck/archive/refs/heads/main.zip
-.venv/bin/devcheck --help
+.venv/bin/python -m devcheck --help
 ```
 
 If you downloaded the ZIP manually, extract it and run these commands from the extracted project folder instead:
@@ -45,7 +47,7 @@ Windows PowerShell:
 ```powershell
 py -m venv .venv
 .\.venv\Scripts\python.exe -m pip install .
-.\.venv\Scripts\devcheck.exe --help
+.\.venv\Scripts\python.exe -m devcheck --help
 ```
 
 macOS / Linux:
@@ -53,7 +55,7 @@ macOS / Linux:
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m pip install .
-.venv/bin/devcheck --help
+.venv/bin/python -m devcheck --help
 ```
 
 Core network and log diagnostics do not require API credentials. AI explanations and chat are optional.
